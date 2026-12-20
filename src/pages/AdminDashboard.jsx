@@ -61,7 +61,7 @@ function AdminDashboard() {
     ["Total Users", c.users ?? 0, `${c.admins ?? 0} Admin · ${c.managers ?? 0} Mgr · ${c.members ?? 0} Mem`, "👥"],
     ["Workspaces", c.workspaces ?? 0, "Organization-wide", "🗂️"],
     ["Meetings", c.meetings ?? 0, `${c.awaitingReview ?? 0} awaiting review · ${c.sent ?? 0} sent`, "📅"],
-    ["Open Tasks", c.openTasks ?? 0, `${c.unassignedTasks ?? 0} unassigned · ${c.completedTasks ?? 0} done`, "✅"],
+    ["Open Tasks", c.openTasks ?? 0, `${c.inReviewTasks ?? 0} in review · ${c.unassignedTasks ?? 0} unassigned`, "✅"],
   ];
 
   return (

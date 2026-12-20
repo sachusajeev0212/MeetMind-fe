@@ -34,7 +34,7 @@ function ManagerDashboard() {
     ["Team Meetings", counts.meetings ?? 0, `${counts.processing ?? 0} processing`, "📅"],
     ["Awaiting Review", counts.awaitingReview ?? 0, "Draft summaries to verify", "📝"],
     ["Sent Summaries", counts.sent ?? 0, "Delivered to attendees", "✉️"],
-    ["Open Tasks", counts.openTasks ?? 0, `${counts.unassignedTasks ?? 0} unassigned`, "✅"],
+    ["Open Tasks", counts.openTasks ?? 0, `${counts.inReviewTasks ?? 0} waiting review · ${counts.unassignedTasks ?? 0} unassigned`, "✅"],
   ];
 
   const recentMeetings = useMemo(() => {

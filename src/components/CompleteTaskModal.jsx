@@ -4,7 +4,7 @@ import Modal from "./Modal";
 const field =
   "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-amber-500";
 
-function CompleteTaskForm({ task, onSubmit, onClose, submitting }) {
+function CompleteTaskForm({ task, targetStatus = "in_review", onSubmit, onClose, submitting }) {
   const [note, setNote] = useState(task?.completionNote || "");
   const [links, setLinks] = useState(() =>
     task?.proofLinks?.length
@@ -12,6 +12,8 @@ function CompleteTaskForm({ task, onSubmit, onClose, submitting }) {
       : [{ label: "", url: "" }],
   );
   const [localError, setLocalError] = useState("");
+
+  const isReviewSubmit = targetStatus === "in_review";
 
   function updateLink(index, key, value) {
     setLinks((curr) =>
@@ -53,7 +55,7 @@ function CompleteTaskForm({ task, onSubmit, onClose, submitting }) {
     }
 
     onSubmit({
-      status: "done",
+      status: targetStatus,
       completionNote: trimmedNote,
       proofLinks: cleanedLinks,
     });
@@ -67,6 +69,13 @@ function CompleteTaskForm({ task, onSubmit, onClose, submitting }) {
         </span>
         <span className="font-semibold">{task.text || task.name}</span>
       </div>
+
+      {isReviewSubmit && (
+        <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+          Once submitted, your manager or admin will review your proof and either{" "}
+          <strong>approve &amp; mark it done</strong> or send it back with feedback.
+        </p>
+      )}
 
       <div>
         <div className="flex items-center justify-between">
@@ -147,26 +156,44 @@ function CompleteTaskForm({ task, onSubmit, onClose, submitting }) {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-md bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+          className={`rounded-md px-5 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
+            isReviewSubmit
+              ? "bg-blue-600 hover:bg-blue-700"
+              : "bg-emerald-600 hover:bg-emerald-700"
+          }`}
         >
-          {submitting ? "Submitting..." : "Submit proof & complete"}
+          {submitting
+            ? "Submitting..."
+            : isReviewSubmit
+              ? "Submit proof for review"
+              : "Save proof & mark done"}
         </button>
       </div>
     </form>
   );
 }
 
-function CompleteTaskModal({ task, onSubmit, onClose, submitting = false }) {
+function CompleteTaskModal({
+  task,
+  targetStatus = "in_review",
+  title,
+  onSubmit,
+  onClose,
+  submitting = false,
+}) {
+  const heading =
+    title ||
+    (targetStatus === "in_review"
+      ? "Submit Proof for Review"
+      : "Submit Completion Proof");
+
   return (
-    <Modal
-      open={Boolean(task)}
-      title="Submit Completion Proof"
-      onClose={onClose}
-    >
+    <Modal open={Boolean(task)} title={heading} onClose={onClose}>
       {task && (
         <CompleteTaskForm
-          key={task.id}
+          key={`${task.id}-${targetStatus}`}
           task={task}
+          targetStatus={targetStatus}
           onSubmit={onSubmit}
           onClose={onClose}
           submitting={submitting}

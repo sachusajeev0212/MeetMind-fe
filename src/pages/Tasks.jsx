@@ -20,8 +20,10 @@ const PRIORITY_STYLES = {
 
 const PRIORITY_ORDER = { High: 0, Medium: 1, Low: 2 };
 
-function isDone(task) {
-  return task.status === "done" || task.status === "Done";
+function taskStage(task) {
+  if (task.status === "done" || task.status === "Done") return "done";
+  if (task.status === "in_review" || task.status === "Review") return "in_review";
+  return "todo";
 }
 
 function isUnassigned(task) {
@@ -77,7 +79,7 @@ function Tasks() {
   const [statusFilter, setStatusFilter] = useState("");
   const [meetingFilter, setMeetingFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
-  const [sortBy, setSortBy] = useState("unassigned");
+  const [sortBy, setSortBy] = useState("review_first");
 
   // Create / Edit modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -89,17 +91,22 @@ function Tasks() {
   const [formPriority, setFormPriority] = useState("Medium");
   const [formStatus, setFormStatus] = useState("todo");
   const [submitting, setSubmitting] = useState(false);
+
+  // Proof modal state
   const [proofTask, setProofTask] = useState(null);
+  const [proofTargetStatus, setProofTargetStatus] = useState("in_review");
   const [proofSubmitting, setProofSubmitting] = useState(false);
+
+  // Request-changes feedback modal state (Admin/Manager)
+  const [changesTask, setChangesTask] = useState(null);
+  const [changesNote, setChangesNote] = useState("");
+  const [changesSubmitting, setChangesSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
     async function init() {
       try {
-        const requests = [
-          apiRequest("/tasks"),
-          apiRequest("/meetings"),
-        ];
+        const requests = [apiRequest("/tasks"), apiRequest("/meetings")];
         if (canManage) requests.push(apiRequest("/users/directory"));
         const [tasksRes, meetingsRes, dirRes] = await Promise.all(requests);
         if (!active) return;
@@ -123,10 +130,9 @@ function Tasks() {
     setToast(msg);
     window.setTimeout(() => {
       setToast((current) => (current === msg ? "" : current));
-    }, 2400);
+    }, 2600);
   }
 
-  // Unique directory of all attendees + registered users
   const allAttendees = useMemo(() => {
     const map = new Map();
     for (const user of directory) {
@@ -168,8 +174,7 @@ function Tasks() {
   const visibleTasks = useMemo(() => {
     const filtered = tasks.filter((task) => {
       const label = task.text || task.name || "";
-      const done = isDone(task);
-      const normalizedStatus = done ? "done" : "todo";
+      const stage = taskStage(task);
       const priority = task.priority || "Medium";
       const matchesSearch = `${label} ${task.assigneeName || ""} ${task.assigneeEmail || ""} ${task.meeting?.title || ""}`
         .toLowerCase()
@@ -179,19 +184,25 @@ function Tasks() {
         (personFilter === "unassigned"
           ? isUnassigned(task)
           : (task.assigneeEmail || "").toLowerCase() === personFilter);
-      const matchesStatus = !statusFilter || normalizedStatus === statusFilter;
+      const matchesStatus = !statusFilter || stage === statusFilter;
       const matchesMeeting =
         !meetingFilter || String(task.meeting?.id || task.meeting?._id || "") === meetingFilter;
       const matchesPriority = !priorityFilter || priority === priorityFilter;
       return matchesSearch && matchesPerson && matchesStatus && matchesMeeting && matchesPriority;
     });
 
+    const stageRank = { in_review: 0, todo: 1, done: 2 };
     return [...filtered].sort((a, b) => {
-      if (sortBy === "unassigned") {
+      if (sortBy === "review_first") {
+        const sr = stageRank[taskStage(a)] - stageRank[taskStage(b)];
+        if (sr !== 0) return sr;
+        const uDiff = Number(isUnassigned(b)) - Number(isUnassigned(a));
+        if (uDiff !== 0) return uDiff;
+      } else if (sortBy === "unassigned") {
         const diff = Number(isUnassigned(b)) - Number(isUnassigned(a));
         if (diff !== 0) return diff;
-        const doneDiff = Number(isDone(a)) - Number(isDone(b));
-        if (doneDiff !== 0) return doneDiff;
+        const sr = stageRank[taskStage(a)] - stageRank[taskStage(b)];
+        if (sr !== 0) return sr;
       } else if (sortBy === "priority") {
         const pa = PRIORITY_ORDER[a.priority || "Medium"] ?? 1;
         const pb = PRIORITY_ORDER[b.priority || "Medium"] ?? 1;
@@ -206,9 +217,10 @@ function Tasks() {
   }, [meetingFilter, personFilter, priorityFilter, search, sortBy, statusFilter, tasks]);
 
   const totalCount = tasks.length;
-  const doneCount = tasks.filter(isDone).length;
-  const openCount = totalCount - doneCount;
-  const unassignedCount = tasks.filter((t) => isUnassigned(t) && !isDone(t)).length;
+  const doneCount = tasks.filter((t) => taskStage(t) === "done").length;
+  const inReviewCount = tasks.filter((t) => taskStage(t) === "in_review").length;
+  const todoCount = tasks.filter((t) => taskStage(t) === "todo").length;
+  const unassignedCount = tasks.filter((t) => isUnassigned(t) && taskStage(t) !== "done").length;
   const progressPct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
 
   const hasFilters = Boolean(
@@ -241,13 +253,18 @@ function Tasks() {
     setFormAssigneeEmail((task.assigneeEmail || "").toLowerCase());
     setFormDue(toDateInputValue(task.due));
     setFormPriority(task.priority || "Medium");
-    setFormStatus(isDone(task) ? "done" : "todo");
+    setFormStatus(taskStage(task));
     setModalOpen(true);
   }
 
   function closeModal() {
     setModalOpen(false);
     setEditingTask(null);
+  }
+
+  function openProofModal(task, targetStatus) {
+    setProofTargetStatus(targetStatus);
+    setProofTask(task);
   }
 
   async function patchTask(taskId, body, successMsg) {
@@ -280,14 +297,6 @@ function Tasks() {
     );
   }
 
-  async function handleToggleComplete(task) {
-    if (isDone(task)) {
-      await patchTask(task.id, { status: "todo" }, "Task reopened");
-      return;
-    }
-    setProofTask(task);
-  }
-
   async function handleSubmitProof(proofPayload) {
     if (!proofTask) return;
     setProofSubmitting(true);
@@ -301,11 +310,49 @@ function Tasks() {
         current.map((t) => (t.id === proofTask.id ? result.task : t)),
       );
       setProofTask(null);
-      showToast("Proof saved & task completed");
+      showToast(
+        proofPayload.status === "in_review"
+          ? "Submitted for manager/admin review"
+          : "Proof saved & task approved as done",
+      );
     } catch (requestError) {
-      setError(requestError.message || "Unable to submit completion proof.");
+      setError(requestError.message || "Unable to submit proof.");
     } finally {
       setProofSubmitting(false);
+    }
+  }
+
+  async function handleApproveTask(task) {
+    await patchTask(task.id, { status: "done" }, "Task approved & marked done");
+  }
+
+  async function handleReopenTask(task) {
+    await patchTask(task.id, { status: "todo" }, "Task reopened");
+  }
+
+  async function handleRequestChanges(event) {
+    event.preventDefault();
+    if (!changesTask) return;
+    setChangesSubmitting(true);
+    setError("");
+    try {
+      const result = await apiRequest(`/tasks/${changesTask.id}`, {
+        method: "PATCH",
+        body: {
+          status: "todo",
+          reviewNote: changesNote.trim(),
+        },
+      });
+      setTasks((current) =>
+        current.map((t) => (t.id === changesTask.id ? result.task : t)),
+      );
+      setChangesTask(null);
+      setChangesNote("");
+      showToast("Sent back with feedback");
+    } catch (requestError) {
+      setError(requestError.message || "Unable to send feedback.");
+    } finally {
+      setChangesSubmitting(false);
     }
   }
 
@@ -313,6 +360,18 @@ function Tasks() {
     event.preventDefault();
     const trimmed = formText.trim();
     if (!trimmed) return;
+
+    if (editingTask && formStatus === "done" && taskStage(editingTask) !== "done") {
+      const hasExistingProof =
+        Boolean((editingTask.completionNote || "").trim().length >= 5) ||
+        Boolean(editingTask.proofLinks?.length);
+      if (!hasExistingProof) {
+        closeModal();
+        openProofModal(editingTask, "done");
+        return;
+      }
+    }
+
     setSubmitting(true);
     setError("");
 
@@ -325,22 +384,15 @@ function Tasks() {
       (p) => p.email.toLowerCase() === formAssigneeEmail.toLowerCase(),
     );
 
-    if (editingTask && formStatus === "done" && !isDone(editingTask)) {
-      const hasExistingProof =
-        Boolean((editingTask.completionNote || "").trim().length >= 5) ||
-        Boolean(editingTask.proofLinks?.length);
-      if (!hasExistingProof) {
-        closeModal();
-        setProofTask(editingTask);
-        return;
-      }
-    }
-
     const payload = {
       text: trimmed,
       assigneeEmail: matched ? matched.email : null,
       assigneeName: matched ? matched.name : "unassigned",
-      due: formDue ? formDue.trim() : editingTask && editingTask.due && !toDateInputValue(editingTask.due) ? editingTask.due : null,
+      due: formDue
+        ? formDue.trim()
+        : editingTask && editingTask.due && !toDateInputValue(editingTask.due)
+          ? editingTask.due
+          : null,
       priority: formPriority,
       status: formStatus,
     };
@@ -393,7 +445,7 @@ function Tasks() {
     const parts = [
       label,
       `Assignee: ${owner}`,
-      task.due ? `Due: ${task.due}` : null,
+      task.due ? `Due: ${formatDueLabel(task.due)}` : null,
       task.meeting?.title ? `Meeting: ${task.meeting.title}` : null,
     ].filter(Boolean);
     try {
@@ -418,12 +470,12 @@ function Tasks() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-serif text-3xl font-bold text-slate-900">
-            {canManage ? "Tasks" : "My Tasks"}
+            {canManage ? "Tasks & Proof Review" : "My Tasks"}
           </h1>
           <p className="mt-1 text-slate-500">
             {canManage
-              ? "Assign, reassign, edit, and complete action items across all meetings."
-              : "View and complete the action items assigned to you."}
+              ? "Assign tasks, review submitted proof links, and approve completed work."
+              : "Submit proof links or notes for review — your manager or admin approves completion."}
           </p>
         </div>
         {canManage && (
@@ -440,15 +492,29 @@ function Tasks() {
       {/* Stats strip */}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total tasks</p>
-          <p className="mt-1 font-serif text-3xl font-bold text-slate-900">{totalCount}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">To do</p>
+          <p className="mt-1 font-serif text-3xl font-bold text-slate-900">{todoCount}</p>
+          {canManage && unassignedCount > 0 && (
+            <p className="mt-1 text-xs font-semibold text-amber-800">{unassignedCount} unassigned</p>
+          )}
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Open</p>
-          <p className="mt-1 font-serif text-3xl font-bold text-slate-900">{openCount}</p>
-        </div>
+        <button
+          type="button"
+          onClick={() => setStatusFilter(statusFilter === "in_review" ? "" : "in_review")}
+          className={`rounded-xl border p-4 text-left shadow-sm transition ${
+            inReviewCount > 0
+              ? "border-blue-300 bg-blue-50 hover:bg-blue-100/70"
+              : "border-slate-200 bg-white hover:bg-slate-50"
+          }`}
+        >
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">In Review</p>
+          <p className="mt-1 font-serif text-3xl font-bold text-blue-900">{inReviewCount}</p>
+          <p className="mt-1 text-xs text-blue-700">
+            {canManage ? "Click to review waiting proof" : "Pending manager approval"}
+          </p>
+        </button>
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Completed</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Approved Done</p>
           <div className="mt-1 flex items-baseline justify-between">
             <p className="font-serif text-3xl font-bold text-emerald-800">{doneCount}</p>
             <span className="text-xs font-semibold text-emerald-700">{progressPct}%</span>
@@ -460,27 +526,9 @@ function Tasks() {
             />
           </div>
         </div>
-        <div
-          className={`rounded-xl border p-4 shadow-sm ${
-            unassignedCount > 0
-              ? "border-amber-300 bg-amber-50"
-              : "border-slate-200 bg-white"
-          }`}
-        >
-          <p
-            className={`text-xs font-semibold uppercase tracking-wide ${
-              unassignedCount > 0 ? "text-amber-800" : "text-slate-500"
-            }`}
-          >
-            Unassigned (open)
-          </p>
-          <p
-            className={`mt-1 font-serif text-3xl font-bold ${
-              unassignedCount > 0 ? "text-amber-900" : "text-slate-900"
-            }`}
-          >
-            {unassignedCount}
-          </p>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total tasks</p>
+          <p className="mt-1 font-serif text-3xl font-bold text-slate-900">{totalCount}</p>
         </div>
       </div>
 
@@ -526,8 +574,9 @@ function Tasks() {
             className={filterField}
           >
             <option value="">All statuses</option>
-            <option value="todo">Open (To do)</option>
-            <option value="done">Completed</option>
+            <option value="todo">To do</option>
+            <option value="in_review">In Review</option>
+            <option value="done">Approved Done</option>
           </select>
           <select
             aria-label="Filter by priority"
@@ -559,6 +608,7 @@ function Tasks() {
             onChange={(event) => setSortBy(event.target.value)}
             className={filterField}
           >
+            <option value="review_first">Sort: In Review first</option>
             <option value="unassigned">Sort: Unassigned first</option>
             <option value="newest">Sort: Newest</option>
             <option value="priority">Sort: Priority</option>
@@ -586,7 +636,9 @@ function Tasks() {
       ) : visibleTasks.length ? (
         <div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {visibleTasks.map((task) => {
-            const done = isDone(task);
+            const stage = taskStage(task);
+            const done = stage === "done";
+            const inReview = stage === "in_review";
             const unassigned = isUnassigned(task);
             const priority = task.priority || "Medium";
             const busy = savingId === task.id;
@@ -599,9 +651,11 @@ function Tasks() {
                 className={`flex flex-col justify-between rounded-xl border p-5 shadow-sm transition ${
                   done
                     ? "border-emerald-200 bg-emerald-50/40"
-                    : unassigned
-                      ? "border-amber-300 bg-amber-50/70"
-                      : "border-slate-200 bg-white hover:shadow-md"
+                    : inReview
+                      ? "border-blue-300 bg-blue-50/50"
+                      : unassigned
+                        ? "border-amber-300 bg-amber-50/70"
+                        : "border-slate-200 bg-white hover:shadow-md"
                 } ${busy ? "opacity-70" : ""}`}
               >
                 <div>
@@ -612,10 +666,12 @@ function Tasks() {
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                           done
                             ? "border-emerald-300 bg-emerald-100 text-emerald-800"
-                            : "border-slate-300 bg-white text-slate-700"
+                            : inReview
+                              ? "border-blue-300 bg-blue-100 text-blue-800"
+                              : "border-slate-300 bg-white text-slate-700"
                         }`}
                       >
-                        {done ? "✓ Completed" : "To do"}
+                        {done ? "✓ Approved Done" : inReview ? "🔎 In Review" : "To do"}
                       </span>
                       <span
                         className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${PRIORITY_STYLES[priority] || PRIORITY_STYLES.Medium}`}
@@ -648,7 +704,7 @@ function Tasks() {
                   <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                     {meetingRefId ? (
                       <Link
-                        to={`/meetings/${meetingRefId}/review`}
+                        to={canManage ? `/meetings/${meetingRefId}/review` : `/meetings/${meetingRefId}`}
                         className="font-medium text-slate-700 hover:text-amber-700 hover:underline"
                       >
                         📅 {task.meeting.title}
@@ -657,7 +713,9 @@ function Tasks() {
                       <span className="text-slate-400">Standalone task</span>
                     )}
                     {task.due && (
-                      <span className="font-medium text-slate-700">⏰ Due: {formatDueLabel(task.due)}</span>
+                      <span className="font-medium text-slate-700">
+                        ⏰ Due: {formatDueLabel(task.due)}
+                      </span>
                     )}
                   </div>
 
@@ -703,30 +761,83 @@ function Tasks() {
                     </div>
                   )}
 
-                  {/* Proof of completion */}
+                  {/* Proof & Feedback Display */}
                   <ProofPreview task={task} />
                 </div>
 
                 {/* Card actions */}
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3.5">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleToggleComplete(task)}
-                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                      done
-                        ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                        : "bg-emerald-600 text-white hover:bg-emerald-700"
-                    } disabled:opacity-60`}
-                  >
-                    {done ? "Reopen" : "Mark completed"}
-                  </button>
-
-          <div className="flex items-center gap-3 text-xs font-semibold">
-                    {done && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canManage ? (
+                      inReview ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleApproveTask(task)}
+                            className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                          >
+                            Approve &amp; Done
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setChangesTask(task);
+                              setChangesNote("");
+                            }}
+                            className="rounded-md border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                          >
+                            Request changes
+                          </button>
+                        </>
+                      ) : done ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleReopenTask(task)}
+                          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                        >
+                          Reopen
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => openProofModal(task, "done")}
+                          className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          Submit &amp; Mark Done
+                        </button>
+                      )
+                    ) : done ? (
+                      <span className="text-xs font-semibold text-emerald-700">
+                        Verified &amp; approved
+                      </span>
+                    ) : inReview ? (
                       <button
                         type="button"
-                        onClick={() => setProofTask(task)}
+                        onClick={() => openProofModal(task, "in_review")}
+                        className="rounded-md border border-blue-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50"
+                      >
+                        Update proof
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openProofModal(task, "in_review")}
+                        className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                      >
+                        Submit for review
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-3 text-xs font-semibold">
+                    {canManage && done && (
+                      <button
+                        type="button"
+                        onClick={() => openProofModal(task, "done")}
                         className="text-emerald-700 hover:underline"
                       >
                         Edit proof
@@ -847,11 +958,6 @@ function Tasks() {
                 </option>
               ))}
             </select>
-            {!modalAttendees.length && (
-              <p className="mt-1 text-xs text-slate-500">
-                Add attendees to a meeting to assign tasks to them here.
-              </p>
-            )}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
@@ -897,8 +1003,9 @@ function Tasks() {
                 onChange={(event) => setFormStatus(event.target.value)}
                 className={field}
               >
-            <option value="todo">To do</option>
-            {editingTask && <option value="done">Completed (requires proof)</option>}
+                <option value="todo">To do</option>
+                {editingTask && <option value="in_review">In Review</option>}
+                {editingTask && <option value="done">Approved Done</option>}
               </select>
             </div>
           </div>
@@ -922,12 +1029,60 @@ function Tasks() {
         </form>
       </Modal>
 
+      {/* Proof Submission / Edit Modal */}
       <CompleteTaskModal
         task={proofTask}
+        targetStatus={proofTargetStatus}
         submitting={proofSubmitting}
         onSubmit={handleSubmitProof}
         onClose={() => setProofTask(null)}
       />
+
+      {/* Request Changes Modal (Admin/Manager) */}
+      <Modal
+        open={Boolean(changesTask)}
+        title="Request Changes"
+        onClose={() => {
+          setChangesTask(null);
+          setChangesNote("");
+        }}
+      >
+        <form onSubmit={handleRequestChanges} className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Send <strong>{changesTask?.text || changesTask?.name}</strong> back to{" "}
+            <strong>To do</strong> with feedback for{" "}
+            <strong>{changesTask?.assigneeName || "the assignee"}</strong>.
+          </p>
+          <textarea
+            rows={3}
+            maxLength={500}
+            required
+            value={changesNote}
+            onChange={(e) => setChangesNote(e.target.value)}
+            placeholder="Explain what needs to be fixed or added..."
+            className={field}
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setChangesTask(null);
+                setChangesNote("");
+              }}
+              className="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={changesSubmitting}
+              className="rounded-md bg-amber-500 px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
+            >
+              {changesSubmitting ? "Sending..." : "Send back with feedback"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

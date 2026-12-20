@@ -7,8 +7,10 @@ import { useRole } from "../context/role";
 import { apiRequest } from "../lib/api";
 import { formatDueLabel } from "../lib/meetingLabels";
 
-function isDone(task) {
-  return task.status === "done" || task.status === "Done";
+function taskStage(task) {
+  if (task.status === "done" || task.status === "Done") return "done";
+  if (task.status === "in_review" || task.status === "Review") return "in_review";
+  return "todo";
 }
 
 function MemberDashboard() {
@@ -16,8 +18,8 @@ function MemberDashboard() {
   const [data, setData] = useState(null);
   const [myTasks, setMyTasks] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [updatingId, setUpdatingId] = useState("");
   const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
   const [proofTask, setProofTask] = useState(null);
   const [proofSubmitting, setProofSubmitting] = useState(false);
 
@@ -41,48 +43,9 @@ function MemberDashboard() {
     };
   }, []);
 
-  function updateCountsForTransition(prevDone, nextDone) {
-    if (prevDone === nextDone) return;
-    const delta = nextDone ? 1 : -1;
-    setData((current) => {
-      if (!current) return current;
-      return {
-        ...current,
-        counts: {
-          ...current.counts,
-          completedTasks: Math.max(0, (current.counts.completedTasks ?? 0) + delta),
-          openTasks: Math.max(0, (current.counts.openTasks ?? 0) - delta),
-        },
-      };
-    });
-  }
-
-  async function toggleTask(task) {
-    if (!isDone(task)) {
-      setProofTask(task);
-      return;
-    }
-    setUpdatingId(task.id);
-    setError("");
-    try {
-      const result = await apiRequest(`/tasks/${task.id}`, {
-        method: "PATCH",
-        body: { status: "todo" },
-      });
-      setMyTasks((current) =>
-        current.map((t) => (t.id === task.id ? result.task : t)),
-      );
-      updateCountsForTransition(true, false);
-    } catch (requestError) {
-      setError(requestError.message || "Unable to reopen task.");
-    } finally {
-      setUpdatingId("");
-    }
-  }
-
   async function handleSubmitProof(proofPayload) {
     if (!proofTask) return;
-    const wasDone = isDone(proofTask);
+    const prevStage = taskStage(proofTask);
     setProofSubmitting(true);
     setError("");
     try {
@@ -93,10 +56,23 @@ function MemberDashboard() {
       setMyTasks((current) =>
         current.map((t) => (t.id === proofTask.id ? result.task : t)),
       );
-      updateCountsForTransition(wasDone, true);
+      if (prevStage !== "in_review") {
+        setData((current) => {
+          if (!current) return current;
+          return {
+            ...current,
+            counts: {
+              ...current.counts,
+              inReviewTasks: (current.counts.inReviewTasks ?? 0) + 1,
+            },
+          };
+        });
+      }
       setProofTask(null);
+      setToast("Proof submitted! Waiting for manager/admin approval.");
+      window.setTimeout(() => setToast(""), 3000);
     } catch (requestError) {
-      setError(requestError.message || "Unable to submit completion proof.");
+      setError(requestError.message || "Unable to submit proof.");
     } finally {
       setProofSubmitting(false);
     }
@@ -106,8 +82,8 @@ function MemberDashboard() {
   const cards = [
     ["My Meetings", c.meetings ?? 0, "Meetings you attended", "📅"],
     ["Total Assigned", c.totalTasks ?? 0, "Your action items", "📌"],
-    ["Open Tasks", c.openTasks ?? 0, "Still to complete", "⏳"],
-    ["Completed", c.completedTasks ?? 0, "Marked done by you", "✅"],
+    ["Waiting Review", c.inReviewTasks ?? 0, "Submitted proof pending", "🔎"],
+    ["Approved Done", c.completedTasks ?? 0, "Verified by manager", "✅"],
   ];
 
   return (
@@ -121,7 +97,7 @@ function MemberDashboard() {
             Hi, {user?.name || "Member"}
           </h1>
           <p className="mt-1 text-slate-500">
-            View summaries from meetings you attended and complete your assigned tasks.
+            Submit proof for your assigned tasks — your manager or admin reviews and marks them done.
           </p>
         </div>
         <Link
@@ -135,6 +111,11 @@ function MemberDashboard() {
       {error && (
         <p role="alert" className="mt-5 rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
+        </p>
+      )}
+      {toast && (
+        <p role="status" className="mt-5 rounded-md bg-blue-50 px-4 py-2.5 text-sm font-medium text-blue-800">
+          {toast}
         </p>
       )}
 
@@ -169,30 +150,46 @@ function MemberDashboard() {
           ) : myTasks.length ? (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {myTasks.map((task) => {
-                const done = isDone(task);
+                const stage = taskStage(task);
                 return (
                   <article
                     key={task.id}
                     className={`flex flex-col justify-between rounded-xl border p-5 shadow-sm ${
-                      done ? "border-emerald-200 bg-emerald-50/40" : "border-slate-200 bg-white"
+                      stage === "done"
+                        ? "border-emerald-200 bg-emerald-50/40"
+                        : stage === "in_review"
+                          ? "border-blue-200 bg-blue-50/40"
+                          : "border-slate-200 bg-white"
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                            done
+                            stage === "done"
                               ? "border-emerald-300 bg-emerald-100 text-emerald-800"
-                              : "border-slate-300 bg-slate-50 text-slate-700"
+                              : stage === "in_review"
+                                ? "border-blue-300 bg-blue-100 text-blue-800"
+                                : "border-slate-300 bg-slate-50 text-slate-700"
                           }`}
                         >
-                          {done ? "✓ Completed" : "To do"}
+                          {stage === "done"
+                            ? "✓ Approved Done"
+                            : stage === "in_review"
+                              ? "🔎 In Review"
+                              : "To do"}
                         </span>
                         {task.due && (
-                          <span className="text-xs text-slate-500">Due: {formatDueLabel(task.due)}</span>
+                          <span className="text-xs text-slate-500">
+                            Due: {formatDueLabel(task.due)}
+                          </span>
                         )}
                       </div>
-                      <h3 className={`mt-3 font-semibold ${done ? "text-slate-500 line-through" : "text-slate-900"}`}>
+                      <h3
+                        className={`mt-3 font-semibold ${
+                          stage === "done" ? "text-slate-500 line-through" : "text-slate-900"
+                        }`}
+                      >
                         {task.text || task.name}
                       </h3>
                       {task.meeting?.title && (
@@ -202,18 +199,28 @@ function MemberDashboard() {
                       )}
                       <ProofPreview task={task} />
                     </div>
-                    <button
-                      type="button"
-                      disabled={updatingId === task.id}
-                      onClick={() => toggleTask(task)}
-                      className={`mt-4 w-full rounded-md py-2 text-xs font-semibold transition ${
-                        done
-                          ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                          : "bg-emerald-600 text-white hover:bg-emerald-700"
-                      } disabled:opacity-60`}
-                    >
-                      {done ? "Reopen task" : "Mark completed"}
-                    </button>
+
+                    {stage === "done" ? (
+                      <p className="mt-4 rounded-md bg-emerald-100/70 py-2 text-center text-xs font-semibold text-emerald-800">
+                        Verified &amp; approved
+                      </p>
+                    ) : stage === "in_review" ? (
+                      <button
+                        type="button"
+                        onClick={() => setProofTask(task)}
+                        className="mt-4 w-full rounded-md border border-blue-300 bg-white py-2 text-xs font-semibold text-blue-800 hover:bg-blue-50"
+                      >
+                        Update submitted proof
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setProofTask(task)}
+                        className="mt-4 w-full rounded-md bg-blue-600 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                      >
+                        Submit for review
+                      </button>
+                    )}
                   </article>
                 );
               })}
@@ -268,6 +275,7 @@ function MemberDashboard() {
 
       <CompleteTaskModal
         task={proofTask}
+        targetStatus="in_review"
         submitting={proofSubmitting}
         onSubmit={handleSubmitProof}
         onClose={() => setProofTask(null)}
