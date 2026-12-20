@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { StatusBadge } from "../components/StatusBadge";
+import CompleteTaskModal from "../components/CompleteTaskModal";
+import ProofPreview from "../components/ProofPreview";
 import { useRole } from "../context/role";
 import { apiRequest } from "../lib/api";
 import { formatDueLabel } from "../lib/meetingLabels";
@@ -16,6 +18,8 @@ function MemberDashboard() {
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState("");
   const [error, setError] = useState("");
+  const [proofTask, setProofTask] = useState(null);
+  const [proofSubmitting, setProofSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -37,34 +41,64 @@ function MemberDashboard() {
     };
   }, []);
 
+  function updateCountsForTransition(prevDone, nextDone) {
+    if (prevDone === nextDone) return;
+    const delta = nextDone ? 1 : -1;
+    setData((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        counts: {
+          ...current.counts,
+          completedTasks: Math.max(0, (current.counts.completedTasks ?? 0) + delta),
+          openTasks: Math.max(0, (current.counts.openTasks ?? 0) - delta),
+        },
+      };
+    });
+  }
+
   async function toggleTask(task) {
-    const nextStatus = isDone(task) ? "todo" : "done";
+    if (!isDone(task)) {
+      setProofTask(task);
+      return;
+    }
     setUpdatingId(task.id);
     setError("");
     try {
       const result = await apiRequest(`/tasks/${task.id}`, {
         method: "PATCH",
-        body: { status: nextStatus },
+        body: { status: "todo" },
       });
       setMyTasks((current) =>
         current.map((t) => (t.id === task.id ? result.task : t)),
       );
-      setData((current) => {
-        if (!current) return current;
-        const delta = nextStatus === "done" ? 1 : -1;
-        return {
-          ...current,
-          counts: {
-            ...current.counts,
-            completedTasks: Math.max(0, (current.counts.completedTasks ?? 0) + delta),
-            openTasks: Math.max(0, (current.counts.openTasks ?? 0) - delta),
-          },
-        };
-      });
+      updateCountsForTransition(true, false);
     } catch (requestError) {
-      setError(requestError.message || "Unable to update task status.");
+      setError(requestError.message || "Unable to reopen task.");
     } finally {
       setUpdatingId("");
+    }
+  }
+
+  async function handleSubmitProof(proofPayload) {
+    if (!proofTask) return;
+    const wasDone = isDone(proofTask);
+    setProofSubmitting(true);
+    setError("");
+    try {
+      const result = await apiRequest(`/tasks/${proofTask.id}`, {
+        method: "PATCH",
+        body: proofPayload,
+      });
+      setMyTasks((current) =>
+        current.map((t) => (t.id === proofTask.id ? result.task : t)),
+      );
+      updateCountsForTransition(wasDone, true);
+      setProofTask(null);
+    } catch (requestError) {
+      setError(requestError.message || "Unable to submit completion proof.");
+    } finally {
+      setProofSubmitting(false);
     }
   }
 
@@ -166,6 +200,7 @@ function MemberDashboard() {
                           From: {task.meeting.title}
                         </p>
                       )}
+                      <ProofPreview task={task} />
                     </div>
                     <button
                       type="button"
@@ -230,6 +265,13 @@ function MemberDashboard() {
           )}
         </section>
       </div>
+
+      <CompleteTaskModal
+        task={proofTask}
+        submitting={proofSubmitting}
+        onSubmit={handleSubmitProof}
+        onClose={() => setProofTask(null)}
+      />
     </div>
   );
 }

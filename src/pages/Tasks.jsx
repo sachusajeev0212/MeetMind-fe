@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Modal from "../components/Modal";
+import CompleteTaskModal from "../components/CompleteTaskModal";
+import ProofPreview from "../components/ProofPreview";
 import { useRole } from "../context/role";
 import { apiRequest } from "../lib/api";
 import { formatDueLabel, toDateInputValue } from "../lib/meetingLabels";
@@ -87,6 +89,8 @@ function Tasks() {
   const [formPriority, setFormPriority] = useState("Medium");
   const [formStatus, setFormStatus] = useState("todo");
   const [submitting, setSubmitting] = useState(false);
+  const [proofTask, setProofTask] = useState(null);
+  const [proofSubmitting, setProofSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -277,12 +281,32 @@ function Tasks() {
   }
 
   async function handleToggleComplete(task) {
-    const nextStatus = isDone(task) ? "todo" : "done";
-    await patchTask(
-      task.id,
-      { status: nextStatus },
-      nextStatus === "done" ? "Task marked completed" : "Task reopened",
-    );
+    if (isDone(task)) {
+      await patchTask(task.id, { status: "todo" }, "Task reopened");
+      return;
+    }
+    setProofTask(task);
+  }
+
+  async function handleSubmitProof(proofPayload) {
+    if (!proofTask) return;
+    setProofSubmitting(true);
+    setError("");
+    try {
+      const result = await apiRequest(`/tasks/${proofTask.id}`, {
+        method: "PATCH",
+        body: proofPayload,
+      });
+      setTasks((current) =>
+        current.map((t) => (t.id === proofTask.id ? result.task : t)),
+      );
+      setProofTask(null);
+      showToast("Proof saved & task completed");
+    } catch (requestError) {
+      setError(requestError.message || "Unable to submit completion proof.");
+    } finally {
+      setProofSubmitting(false);
+    }
   }
 
   async function handleSaveModal(event) {
@@ -300,6 +324,17 @@ function Tasks() {
     const matched = candidatePeople.find(
       (p) => p.email.toLowerCase() === formAssigneeEmail.toLowerCase(),
     );
+
+    if (editingTask && formStatus === "done" && !isDone(editingTask)) {
+      const hasExistingProof =
+        Boolean((editingTask.completionNote || "").trim().length >= 5) ||
+        Boolean(editingTask.proofLinks?.length);
+      if (!hasExistingProof) {
+        closeModal();
+        setProofTask(editingTask);
+        return;
+      }
+    }
 
     const payload = {
       text: trimmed,
@@ -667,6 +702,9 @@ function Tasks() {
                       <span>Assigned to you ({task.assigneeName})</span>
                     </div>
                   )}
+
+                  {/* Proof of completion */}
+                  <ProofPreview task={task} />
                 </div>
 
                 {/* Card actions */}
@@ -684,7 +722,16 @@ function Tasks() {
                     {done ? "Reopen" : "Mark completed"}
                   </button>
 
-                  <div className="flex items-center gap-3 text-xs font-semibold">
+          <div className="flex items-center gap-3 text-xs font-semibold">
+                    {done && (
+                      <button
+                        type="button"
+                        onClick={() => setProofTask(task)}
+                        className="text-emerald-700 hover:underline"
+                      >
+                        Edit proof
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleCopyTask(task)}
@@ -850,8 +897,8 @@ function Tasks() {
                 onChange={(event) => setFormStatus(event.target.value)}
                 className={field}
               >
-                <option value="todo">To do</option>
-                <option value="done">Completed</option>
+            <option value="todo">To do</option>
+            {editingTask && <option value="done">Completed (requires proof)</option>}
               </select>
             </div>
           </div>
@@ -874,6 +921,13 @@ function Tasks() {
           </div>
         </form>
       </Modal>
+
+      <CompleteTaskModal
+        task={proofTask}
+        submitting={proofSubmitting}
+        onSubmit={handleSubmitProof}
+        onClose={() => setProofTask(null)}
+      />
     </div>
   );
 }
