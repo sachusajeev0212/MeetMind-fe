@@ -1,7 +1,17 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import heroBackground from "../assets/home-background.png";
 
 function Home() {
+  const navigate = useNavigate();
+  const [search, setSearch] = useState("");
+
+  function searchMeetings(event) {
+    event.preventDefault();
+    const query = search.trim();
+    navigate(query ? `/meetings?search=${encodeURIComponent(query)}` : "/meetings");
+  }
+
   return (
     <div>
       
@@ -13,18 +23,21 @@ function Home() {
       >
         <h1 className="font-serif text-5xl font-bold md:text-6xl">Meetings That Work For You</h1>
         <p className="mt-4 text-lg text-slate-200">
-          Bring a transcript. Get organized notes with a free-first, local-AI approach.
+          Upload a meeting recording, audio, or transcript. MeetMind AI summarizes it, extracts tasks, lets you review assignments, and emails each attendee only their own action items.
         </p>
-        <div className="mx-auto mt-10 flex max-w-xl overflow-hidden rounded-full bg-white shadow-lg">
+        <form onSubmit={searchMeetings} className="mx-auto mt-10 flex max-w-xl overflow-hidden rounded-full bg-white shadow-lg">
           <input
             type="text"
-            placeholder="Search meetings, tasks, workspaces"
+            placeholder="Search meetings and workspaces"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            aria-label="Search meetings"
             className="w-full px-6 py-4 text-slate-900 outline-none"
           />
-          <button className="bg-amber-500 px-8 font-semibold text-slate-900 hover:bg-amber-400">
+          <button type="submit" className="bg-amber-500 px-8 font-semibold text-slate-900 hover:bg-amber-400">
             Search
           </button>
-        </div>
+        </form>
       </section>
 
       
@@ -63,10 +76,19 @@ function Home() {
           <article className="group rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-amber-300 hover:shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-3xl transition-colors group-hover:bg-amber-100">✨</span>
-              <span className="rounded-full bg-slate-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-600">Planned for the backend</span>
+              <span className="rounded-full bg-slate-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-600">Local model</span>
             </div>
             <h3 className="mt-6 font-semibold text-slate-900">Local AI summaries</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-600">The planned backend can run an open-source model on your own machine.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">Generate summaries with an open-source model running on your own machine.</p>
+          </article>
+
+          <article className="group rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-amber-300 hover:shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-3xl transition-colors group-hover:bg-amber-100">🎙️</span>
+              <span className="rounded-full bg-slate-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-600">Local transcription</span>
+            </div>
+            <h3 className="mt-6 font-semibold text-slate-900">Live meeting transcript</h3>
+            <p className="mt-2 text-sm leading-6 text-slate-600">Capture a browser tab and transcribe its audio with a local speech model.</p>
           </article>
 
           <article className="group rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-amber-300 hover:shadow-xl">
@@ -81,10 +103,10 @@ function Home() {
           <article className="group rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-amber-300 hover:shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-3xl transition-colors group-hover:bg-amber-100">📤</span>
-              <span className="rounded-full bg-slate-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-600">No email integration</span>
+              <span className="rounded-full bg-slate-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-600">Gmail SMTP</span>
             </div>
-            <h3 className="mt-6 font-semibold text-slate-900">Share your way</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-600">Keep, copy, or share your notes yourself without a paid email service.</p>
+            <h3 className="mt-6 font-semibold text-slate-900">Per-member emails</h3>
+            <p className="mt-2 text-sm leading-6 text-slate-600">Email every attendee the brief summary plus only their assigned tasks via free Gmail SMTP.</p>
           </article>
 
           <article className="group rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-amber-300 hover:shadow-xl">
@@ -105,9 +127,9 @@ function Home() {
           <h2 className="mt-1 text-center font-serif text-3xl font-bold">Three simple steps</h2>
           <div className="mt-12 grid gap-8 md:grid-cols-3">
             {[
-              ["1", "Export", "Download a transcript from your meeting app, if available."],
-              ["2", "Upload", "Bring the transcript into MeetMind."],
-              ["3", "Summarise", "The planned backend can run an open-source model locally."],
+              ["1", "Upload", "Add a meeting video, audio, .vtt, or .txt transcript."],
+              ["2", "Transcribe & analyze", "Whisper transcribes locally and Gemini extracts summary & tasks."],
+              ["3", "Review & send", "Fix any unassigned tasks, approve, and email each attendee."],
             ].map(([n, t, d]) => (
               <div key={n} className="text-center">
                 <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-900 font-serif text-2xl font-bold text-amber-400">
@@ -147,8 +169,8 @@ function Home() {
         </div>
         <p className="mt-3 font-serif">AI API subscriptions</p>
         <p className="mx-auto mt-4 max-w-3xl leading-8 text-slate-600">
-          MeetMind is planned to summarize transcripts with an open-source model running on your own machine.
-          You bring the transcript; there is no automatic Zoom connection or per-summary API fee.
+          MeetMind AI summarizes transcripts with free-tier Google Gemini and transcribes
+          recordings locally using Whisper in Node.js — zero paid subscriptions required.
         </p>
       </section>
     </div>

@@ -1,16 +1,26 @@
-# React + Vite
+# MeetMind AI — Frontend (`Final-fe`)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite 8 + Tailwind CSS v4 + React Router v7 + Axios frontend for **MeetMind AI**.
 
-Currently, two official plugins are available:
+See [../README.md](../README.md) for full setup instructions.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Quick start
 
-## React Compiler
+```powershell
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Open `http://localhost:5173`.
 
-## Expanding the ESLint configuration
+## Pages
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- `/auth` — Login / Sign up
+- `/dashboard` — Stat cards (Meetings, Awaiting review, Sent, Open tasks), search, recent meetings table
+- `/meetings/new` — Create meeting with dynamic attendee name + email rows
+- `/meetings/:id` — Status stepper, drag-and-drop upload with progress, polling, transcript preview, retry
+- `/meetings/:id/review` — Editable summary, key points, decisions, tasks table with assignee dropdown (amber highlight on unassigned), side-by-side transcript, Save / Regenerate / Approve
+- `/meetings/:id/send` — Per-member HTML email preview, Send test to me, Send now, send history with Retry
+- `/tasks` — Cross-meeting tasks overview filterable by person, status, and meeting
+- `/settings` — Gemini, Gmail SMTP, and Whisper configuration status (no secrets exposed)

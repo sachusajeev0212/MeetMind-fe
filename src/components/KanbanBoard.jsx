@@ -17,7 +17,7 @@ const columns = [
   },
 ];
 
-function KanbanBoard({ tasks, onEdit, onDelete }) {
+function KanbanBoard({ tasks, onEdit, onDelete, canDelete = true }) {
   return (
     <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
       {columns.map((col) => {
@@ -62,14 +62,16 @@ function KanbanBoard({ tasks, onEdit, onDelete }) {
                       >
                         Edit
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(task.id)}
-                        className="font-semibold text-red-700 hover:underline"
-                        aria-label={`Delete ${task.name}`}
-                      >
-                        Delete
-                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => onDelete(task.id)}
+                          className="font-semibold text-red-700 hover:underline"
+                          aria-label={`Delete ${task.name}`}
+                        >
+                          Delete
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
