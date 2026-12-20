@@ -5,7 +5,7 @@ import {
   MeetingStepper,
   StatusBadge,
 } from "../components/StatusBadge";
-import { formatStageLabel } from "../lib/meetingLabels";
+import { formatStageLabel, toDateInputValue } from "../lib/meetingLabels";
 import { apiRequest } from "../lib/api";
 
 const inputCls =
@@ -452,19 +452,22 @@ function Review() {
                                 ))}
                               </select>
                             </td>
-                            <td className="min-w-[130px] px-2 py-2.5">
+                            <td className="min-w-[155px] px-2 py-2.5">
                               <input
-                                type="text"
-                                defaultValue={task.due || ""}
-                                placeholder="e.g., Friday"
-                                onBlur={(event) => {
-                                  const next = event.target.value.trim() || null;
-                                  if (next !== (task.due || null)) {
-                                    handleUpdateTask(task.id, { due: next });
-                                  }
+                                type="date"
+                                aria-label="Due date"
+                                value={toDateInputValue(task.due)}
+                                onChange={(event) => {
+                                  const next = event.target.value || null;
+                                  handleUpdateTask(task.id, { due: next });
                                 }}
                                 className={inputCls}
                               />
+                              {task.due && !toDateInputValue(task.due) && (
+                                <p className="mt-1 text-[10px] font-medium text-amber-800">
+                                  AI noted: &ldquo;{task.due}&rdquo;
+                                </p>
+                              )}
                             </td>
                             <td className="px-2 py-2.5 font-mono text-xs text-slate-500">
                               {task.sourceTimestamp || "—"}
@@ -515,10 +518,10 @@ function Review() {
                   ))}
                 </select>
                 <input
-                  type="text"
+                  type="date"
+                  aria-label="New task due date"
                   value={newTaskDue}
                   onChange={(event) => setNewTaskDue(event.target.value)}
-                  placeholder="Due date"
                   className={inputCls}
                 />
                 <button

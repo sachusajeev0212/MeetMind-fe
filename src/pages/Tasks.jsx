@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import Modal from "../components/Modal";
 import { useRole } from "../context/role";
 import { apiRequest } from "../lib/api";
+import { formatDueLabel, toDateInputValue } from "../lib/meetingLabels";
 
 const field =
   "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-amber-500";
@@ -234,7 +235,7 @@ function Tasks() {
     setFormText(task.text || task.name || "");
     setFormMeetingId(String(task.meeting?.id || task.meeting?._id || ""));
     setFormAssigneeEmail((task.assigneeEmail || "").toLowerCase());
-    setFormDue(task.due || "");
+    setFormDue(toDateInputValue(task.due));
     setFormPriority(task.priority || "Medium");
     setFormStatus(isDone(task) ? "done" : "todo");
     setModalOpen(true);
@@ -304,7 +305,7 @@ function Tasks() {
       text: trimmed,
       assigneeEmail: matched ? matched.email : null,
       assigneeName: matched ? matched.name : "unassigned",
-      due: formDue.trim() || null,
+      due: formDue ? formDue.trim() : editingTask && editingTask.due && !toDateInputValue(editingTask.due) ? editingTask.due : null,
       priority: formPriority,
       status: formStatus,
     };
@@ -621,7 +622,7 @@ function Tasks() {
                       <span className="text-slate-400">Standalone task</span>
                     )}
                     {task.due && (
-                      <span className="font-medium text-slate-700">⏰ Due: {task.due}</span>
+                      <span className="font-medium text-slate-700">⏰ Due: {formatDueLabel(task.due)}</span>
                     )}
                   </div>
 
@@ -813,13 +814,16 @@ function Tasks() {
               </label>
               <input
                 id="modal-task-due"
-                type="text"
-                maxLength={100}
+                type="date"
                 value={formDue}
                 onChange={(event) => setFormDue(event.target.value)}
-                placeholder="e.g., Friday"
                 className={field}
               />
+              {editingTask?.due && !toDateInputValue(editingTask.due) && !formDue && (
+                <p className="mt-1 text-[11px] text-amber-800">
+                  AI noted: &ldquo;{editingTask.due}&rdquo; — pick a date to replace.
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="modal-task-priority" className="mb-1 block text-sm font-semibold text-slate-700">

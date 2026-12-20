@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { StatusBadge } from "../components/StatusBadge";
 import { useRole } from "../context/role";
 import { apiRequest } from "../lib/api";
+import { formatDueLabel } from "../lib/meetingLabels";
 
 function isDone(task) {
   return task.status === "done" || task.status === "Done";
@@ -154,7 +155,7 @@ function MemberDashboard() {
                           {done ? "✓ Completed" : "To do"}
                         </span>
                         {task.due && (
-                          <span className="text-xs text-slate-500">Due: {task.due}</span>
+                          <span className="text-xs text-slate-500">Due: {formatDueLabel(task.due)}</span>
                         )}
                       </div>
                       <h3 className={`mt-3 font-semibold ${done ? "text-slate-500 line-through" : "text-slate-900"}`}>

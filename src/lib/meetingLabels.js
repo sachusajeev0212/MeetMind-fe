@@ -14,3 +14,26 @@ export function formatStageLabel(stage) {
   };
   return map[stage] || "Processing meeting...";
 }
+
+export function toDateInputValue(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const isoMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})T/);
+  if (isoMatch) return isoMatch[1];
+  return "";
+}
+
+export function formatDueLabel(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  const iso = toDateInputValue(raw);
+  if (!iso) return raw.trim();
+  const [y, m, d] = iso.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  if (Number.isNaN(date.getTime())) return raw.trim();
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
