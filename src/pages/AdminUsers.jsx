@@ -168,10 +168,25 @@ function AdminUsers() {
                   return (
                     <tr key={account.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-900">
-                          {account.name} {isSelf ? "(You)" : ""}
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-900 text-xs font-bold text-amber-300">
+                            {account.avatar ? (
+                              <img
+                                src={account.avatar}
+                                alt=""
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              (account.name || "?").charAt(0).toUpperCase()
+                            )}
+                          </span>
+                          <div>
+                            <div className="font-semibold text-slate-900">
+                              {account.name} {isSelf ? "(You)" : ""}
+                            </div>
+                            <div className="text-xs text-slate-500">{account.email}</div>
+                          </div>
                         </div>
-                        <div className="text-xs text-slate-500">{account.email}</div>
                       </td>
                       <td className="px-4 py-3">
                         <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${ROLE_BADGE[account.role] || ROLE_BADGE.Member}`}>

@@ -1,5 +1,35 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRole } from "../context/role";
 import { apiRequest } from "../lib/api";
+
+const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const MAX_SOURCE_BYTES = 10 * 1024 * 1024;
+const AVATAR_SIZE = 256;
+
+function resizeImageToAvatar(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read the selected image file."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("That file is not a valid image."));
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = AVATAR_SIZE;
+        canvas.height = AVATAR_SIZE;
+        const ctx = canvas.getContext("2d");
+        // Center-crop to a crisp square
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 const field =
   "w-full rounded-md border border-slate-300 px-4 py-2.5 outline-none focus:border-slate-900";
@@ -11,11 +41,15 @@ const notificationOptions = [
 ];
 
 function Profile() {
+  const { updateUser } = useRole();
+  const fileInputRef = useRef(null);
+  const [avatarSaving, setAvatarSaving] = useState(false);
   const [profile, setProfile] = useState({
     name: "",
     email: "",
     jobTitle: "",
     phone: "",
+    avatar: "",
     notifications: {
       meetingSummaries: true,
       taskDeadlines: true,
@@ -44,6 +78,7 @@ function Profile() {
             email: result.user.email || "",
             jobTitle: result.user.jobTitle || "",
             phone: result.user.phone || "",
+            avatar: result.user.avatar || "",
             notifications: {
               meetingSummaries: result.user.notifications?.meetingSummaries ?? true,
               taskDeadlines: result.user.notifications?.taskDeadlines ?? true,
@@ -79,6 +114,7 @@ function Profile() {
         }),
       });
       setProfile((current) => ({ ...current, ...result.user }));
+      updateUser(result.user);
       setMessage("Profile saved.");
     } catch (requestError) {
       setError(requestError.message || "Unable to save your profile.");
@@ -118,6 +154,58 @@ function Profile() {
     }
   }
 
+  async function handleAvatarChange(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    event.target.value = "";
+    setError("");
+    setMessage("");
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setError("Please select a PNG, JPG, WebP, or GIF image.");
+      return;
+    }
+    if (file.size > MAX_SOURCE_BYTES) {
+      setError("Please choose an image smaller than 10 MB.");
+      return;
+    }
+
+    setAvatarSaving(true);
+    try {
+      const dataUrl = await resizeImageToAvatar(file);
+      const result = await apiRequest("/auth/me", {
+        method: "PATCH",
+        body: { avatar: dataUrl },
+      });
+      setProfile((current) => ({ ...current, avatar: result.user.avatar || "" }));
+      updateUser(result.user);
+      setMessage("Profile photo updated.");
+    } catch (uploadError) {
+      setError(uploadError.message || "Unable to upload profile photo.");
+    } finally {
+      setAvatarSaving(false);
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    setError("");
+    setMessage("");
+    setAvatarSaving(true);
+    try {
+      const result = await apiRequest("/auth/me", {
+        method: "PATCH",
+        body: { avatar: "" },
+      });
+      setProfile((current) => ({ ...current, avatar: "" }));
+      updateUser(result.user);
+      setMessage("Profile photo removed.");
+    } catch (removeError) {
+      setError(removeError.message || "Unable to remove profile photo.");
+    } finally {
+      setAvatarSaving(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-6xl px-6 py-10">
       <h1 className="font-serif text-3xl font-bold">My Profile</h1>
@@ -127,11 +215,56 @@ function Profile() {
 
       <form onSubmit={saveProfile} className="mt-8 grid gap-6 lg:grid-cols-3">
         <div className="rounded-xl bg-white p-6 text-center shadow">
-          <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-full bg-slate-900 font-serif text-5xl text-amber-400">
-            {profile.name ? profile.name.charAt(0).toUpperCase() : "👤"}
+          <div className="mx-auto flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-4 border-slate-100 bg-slate-900 font-serif text-5xl text-amber-400 shadow-inner">
+            {profile.avatar ? (
+              <img
+                src={profile.avatar}
+                alt={`${profile.name || "User"} profile`}
+                className="h-full w-full object-cover"
+              />
+            ) : profile.name ? (
+              profile.name.charAt(0).toUpperCase()
+            ) : (
+              "👤"
+            )}
           </div>
           <h2 className="mt-4 font-serif text-xl font-bold">{profile.name || "Profile"}</h2>
-          <p className="text-slate-500">{profile.email}</p>
+          <p className="text-sm text-slate-500">{profile.email}</p>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            onChange={handleAvatarChange}
+            className="hidden"
+          />
+          <div className="mt-5 flex flex-col gap-2">
+            <button
+              type="button"
+              disabled={loading || avatarSaving}
+              onClick={() => fileInputRef.current?.click()}
+              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-60"
+            >
+              {avatarSaving
+                ? "Uploading..."
+                : profile.avatar
+                  ? "Change photo"
+                  : "Upload photo"}
+            </button>
+            {profile.avatar && (
+              <button
+                type="button"
+                disabled={loading || avatarSaving}
+                onClick={handleRemoveAvatar}
+                className="rounded-md border border-slate-300 px-4 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60"
+              >
+                Remove photo
+              </button>
+            )}
+          </div>
+          <p className="mt-3 text-[11px] text-slate-400">
+            PNG, JPG, WebP, or GIF. Auto-cropped to a 256×256 square.
+          </p>
         </div>
 
         <div className="space-y-6 lg:col-span-2">

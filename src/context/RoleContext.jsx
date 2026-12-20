@@ -90,6 +90,10 @@ export function RoleProvider({ children }) {
     }
   }, []);
 
+  const updateUser = useCallback((nextUser) => {
+    setUser((current) => ({ ...(current || {}), ...(nextUser || {}) }));
+  }, []);
+
   const signOut = useCallback(() => {
     clearAuthSession();
     try {
@@ -104,7 +108,7 @@ export function RoleProvider({ children }) {
 
   return (
     <RoleContext.Provider
-      value={{ role, user, setRole, signIn, signOut, isAuthenticated, authReady }}
+      value={{ role, user, setRole, signIn, signOut, updateUser, isAuthenticated, authReady }}
     >
       {children}
     </RoleContext.Provider>

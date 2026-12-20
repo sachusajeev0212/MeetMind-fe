@@ -72,7 +72,22 @@ function Headers() {
 
           <div className="flex items-center gap-3">
             {isAuthenticated && (
-              <div className="hidden items-center gap-2 sm:flex">
+              <div className="hidden items-center gap-2.5 sm:flex">
+                <Link
+                  to="/profile"
+                  title="Edit profile & photo"
+                  className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-900 text-xs font-bold text-amber-300"
+                >
+                  {user?.avatar ? (
+                    <img
+                      src={user.avatar}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    (user?.name || "U").charAt(0).toUpperCase()
+                  )}
+                </Link>
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${
                     ROLE_BADGE_STYLES[role] || ROLE_BADGE_STYLES.Member
