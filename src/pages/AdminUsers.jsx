@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import Modal from "../components/Modal";
 import { useRole } from "../context/role";
 import { apiRequest } from "../lib/api";
 
@@ -18,6 +19,9 @@ function AdminUsers() {
   const [updatingId, setUpdatingId] = useState("");
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const [resetTarget, setResetTarget] = useState(null);
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetSaving, setResetSaving] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +58,31 @@ function AdminUsers() {
       setError(requestError.message || "Unable to update role.");
     } finally {
       setUpdatingId("");
+    }
+  }
+
+  async function handleResetPassword(event) {
+    event.preventDefault();
+    if (!resetTarget) return;
+    if (resetPassword.length < 10) {
+      setError("New password must be at least 10 characters.");
+      return;
+    }
+    setResetSaving(true);
+    setError("");
+    try {
+      const result = await apiRequest(`/users/${resetTarget.id}/password`, {
+        method: "PATCH",
+        body: { newPassword: resetPassword },
+      });
+      setToast(result.message || `Password reset for ${resetTarget.name}.`);
+      setResetTarget(null);
+      setResetPassword("");
+      window.setTimeout(() => setToast(""), 3000);
+    } catch (requestError) {
+      setError(requestError.message || "Unable to reset password.");
+    } finally {
+      setResetSaving(false);
     }
   }
 
@@ -155,17 +184,30 @@ function AdminUsers() {
                         {account.createdAt ? new Date(account.createdAt).toLocaleDateString() : "—"}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <select
-                          aria-label={`Change role for ${account.name}`}
-                          value={account.role}
-                          disabled={updatingId === account.id || isSelf}
-                          onChange={(e) => handleRoleChange(account, e.target.value)}
-                          className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 disabled:opacity-50"
-                        >
-                          <option value="Admin">Admin</option>
-                          <option value="Manager">Manager</option>
-                          <option value="Member">Member</option>
-                        </select>
+                        <div className="inline-flex items-center gap-2">
+                          <select
+                            aria-label={`Change role for ${account.name}`}
+                            value={account.role}
+                            disabled={updatingId === account.id || isSelf}
+                            onChange={(e) => handleRoleChange(account, e.target.value)}
+                            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 disabled:opacity-50"
+                          >
+                            <option value="Admin">Admin</option>
+                            <option value="Manager">Manager</option>
+                            <option value="Member">Member</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTarget(account);
+                              setResetPassword("");
+                              setError("");
+                            }}
+                            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                          >
+                            Reset pw
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -177,6 +219,50 @@ function AdminUsers() {
           <p className="p-10 text-center text-sm text-slate-500">No users match these filters.</p>
         )}
       </section>
+
+      <Modal
+        open={Boolean(resetTarget)}
+        title={`Reset password for ${resetTarget?.name || ""}`}
+        onClose={() => {
+          setResetTarget(null);
+          setResetPassword("");
+        }}
+      >
+        <form onSubmit={handleResetPassword} className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Set a new temporary password for <strong>{resetTarget?.email}</strong>. They can change it later from their Profile page.
+          </p>
+          <input
+            type="password"
+            minLength={10}
+            maxLength={128}
+            required
+            placeholder="New password (at least 10 characters)"
+            value={resetPassword}
+            onChange={(e) => setResetPassword(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-amber-500"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setResetTarget(null);
+                setResetPassword("");
+              }}
+              className="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={resetSaving}
+              className="rounded-md bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-60"
+            >
+              {resetSaving ? "Resetting..." : "Reset password"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
