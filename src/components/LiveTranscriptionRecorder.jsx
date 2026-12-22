@@ -110,7 +110,8 @@ function LiveTranscriptionRecorder({ meetingId, initialSegments = [], onSegment 
       const socket = io(socketUrl, {
         auth: { token },
         autoConnect: false,
-        transports: ["websocket"],
+        transports: ["polling", "websocket"],
+        timeout: 30000,
       });
       resources.socket = socket;
 
@@ -228,8 +229,8 @@ function LiveTranscriptionRecorder({ meetingId, initialSegments = [], onSegment 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-serif text-lg font-bold">Live recording &amp; transcript</h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Share a browser tab/window with audio and allow microphone access. Recording and transcription are processed locally.
+      <p className="mt-1 text-sm text-slate-500">
+            Share a browser tab/window with audio and allow microphone access. Transcribed automatically in real time.
           </p>
         </div>
         {status === "recording" || status === "stopping" ? (
