@@ -28,7 +28,7 @@ function pcm16At16k(input, sampleRate) {
   return output;
 }
 
-function LiveTranscriptionRecorder({ meetingId, initialSegments = [], onSegment }) {
+function LiveTranscriptionRecorder({ meetingId, initialSegments = [], onSegment, onStopped }) {
   const resourcesRef = useRef(null);
   const recordingPartsRef = useRef([]);
   const recordingUrlRef = useRef("");
@@ -202,12 +202,14 @@ function LiveTranscriptionRecorder({ meetingId, initialSegments = [], onSegment 
           recordingUrlRef.current = url;
           setRecordingUrl(url);
         }
+        let hadSegments = false;
         if (resources.socket?.connected) {
           await new Promise((resolve) => {
             resources.socket.timeout(4500).emit("transcription:stop", (timeoutError, result) => {
               if (!timeoutError && result?.saved === false) {
                 setError("One or more transcript segments could not be saved.");
               }
+              hadSegments = true;
               resolve();
             });
           });
@@ -215,6 +217,9 @@ function LiveTranscriptionRecorder({ meetingId, initialSegments = [], onSegment 
         releaseMedia(resources);
         if (resourcesRef.current === resources) resourcesRef.current = null;
         setStatus("idle");
+        if (hadSegments) {
+          onStopped?.();
+        }
       };
       recorder.stop();
     } else {

@@ -138,11 +138,36 @@ function MeetingDetails() {
     try {
       const result = await apiRequest(`/meetings/${meetingId}/retry`, { method: "POST" });
       setMeeting(result.meeting);
-      setActionMessage("Retry started in the background...");
+      setActionMessage("Generating AI summary, key points, decisions, and tasks...");
     } catch (requestError) {
-      setActionError(requestError.message || "Unable to retry processing.");
+      setActionError(requestError.message || "Unable to generate AI summary.");
     } finally {
       setRetrying(false);
+    }
+  }
+
+  async function handleRecordingFinished() {
+    if (!meetingId) return;
+    setActionError("");
+    setActionMessage("Recording saved! Starting AI summary & task extraction...");
+    try {
+      const refreshed = await apiRequest(`/meetings/${meetingId}`);
+      setMeeting(refreshed.meeting);
+      setTasks(refreshed.tasks || []);
+      const savedText = (
+        refreshed.meeting?.transcript ||
+        refreshed.meeting?.transcriptText ||
+        (refreshed.meeting?.transcriptSegments || []).map((s) => s.text).join("\n")
+      ).trim();
+      if (!savedText) {
+        setActionMessage("Recording stopped, but no speech was captured to summarize.");
+        return;
+      }
+      const aiRes = await apiRequest(`/meetings/${meetingId}/retry`, { method: "POST" });
+      setMeeting(aiRes.meeting);
+      setActionMessage("Recording stopped! Generating summary, key points, and tasks automatically...");
+    } catch (requestError) {
+      setActionError(requestError.message || "Recording saved, but automatic AI analysis could not start.");
     }
   }
 
@@ -396,7 +421,23 @@ function MeetingDetails() {
 
               {/* Transcript preview */}
               <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="font-serif text-xl font-bold text-slate-900">Transcript preview</h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-serif text-xl font-bold text-slate-900">Transcript preview</h2>
+                  {canManage && transcript && meeting.status !== "processing" && (
+                    <button
+                      type="button"
+                      onClick={handleRetry}
+                      disabled={retrying}
+                      className="rounded-md bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-60"
+                    >
+                      {retrying
+                        ? "Starting AI..."
+                        : meeting.briefSummary
+                          ? "Regenerate AI summary & tasks"
+                          : "Generate AI summary & tasks"}
+                    </button>
+                  )}
+                </div>
                 {transcript ? (
                   <pre className="mt-4 max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-4 font-sans text-sm leading-6 text-slate-700">
                     {transcript}
@@ -425,6 +466,7 @@ function MeetingDetails() {
                       key={meeting.id}
                       meetingId={meeting.id}
                       initialSegments={meeting.transcriptSegments || []}
+                      onStopped={handleRecordingFinished}
                     />
                   </div>
                 )}
