@@ -116,17 +116,23 @@ function Settings() {
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-serif text-xl font-bold text-slate-900">Local Whisper Transcription</h2>
+                <h2 className="font-serif text-xl font-bold text-slate-900">Whisper Transcription</h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Runs in Node.js via <code>@huggingface/transformers</code> (skipped when uploading <code>.vtt</code> or <code>.txt</code>).
+                  {status.transcription?.groqConfigured
+                    ? "Using Groq Free Whisper API (fast, 0 MB RAM — ideal for Render Free). Skipped for .vtt/.txt."
+                    : "Using local Node.js Whisper (@huggingface/transformers). Set GROQ_API_KEY on cloud hosting to avoid 512 MB RAM limits."}
                 </p>
               </div>
               <StatusPill ok={true} />
             </div>
             <dl className="mt-4 grid gap-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-slate-500">ASR Model (<code>ASR_MODEL</code>)</dt>
-                <dd className="font-mono font-semibold text-slate-900">{status.transcription?.asrModel}</dd>
+                <dt className="text-slate-500">Active Engine</dt>
+                <dd className="font-semibold text-slate-900">
+                  {status.transcription?.groqConfigured
+                    ? `Groq Cloud Whisper (${status.transcription.groqModel})`
+                    : `Local Whisper (${status.transcription?.asrModel})`}
+                </dd>
               </div>
               <div>
                 <dt className="text-slate-500">Max Upload Size (<code>MAX_UPLOAD_MB</code>)</dt>
